@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Paste Privacy Policy Here</title>
+    <style>
+        /* Centers the container on the page */
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background-color: #f4f4f9;
+            display: flex;
+            justify-content: center;
+        }
+
+        .form-container {
+            width: 100%;
+            max-width: 800px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: bold;
+        }
+
+        /* Controls the large dimensions and responsive styling */
+        textarea {
+            width: 100%;
+            height: 400px;
+            /* Large baseline vertical size */
+            padding: 12px;
+            box-sizing: border-box;
+            /* Includes padding in total dimensions */
+            border: 2px solid #ccc;
+            border-radius: 4px;
+            font-size: 16px;
+            resize: vertical;
+            /* Allows users to drag and make it even larger */
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="form-container">
+        <label for="large-text">Enter your detailed notes:</label>
+        <textarea id="large-text" name="large-text" placeholder="Paste Privacy Policy Below"></textarea>
+    </div>
+    <!-- <p id="output"></p> -->
+    <!-- type submit because data is sent-->
+    <br>
+    <button id="analyze" type="button">Analyze This Document</button>
+    <script src="pastepolicy.js"></script>
+</body>
+
+</html>

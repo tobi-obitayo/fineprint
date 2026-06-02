@@ -1,0 +1,23 @@
+  body {
+      /* This makes the body take up the full screen height */
+      height: 100vh;
+      width: 200vb;
+      margin: 0;
+
+      /* This does the centering magic */
+      display: flex;
+      justify-content: center;
+      /* Horizontal */
+      align-items: center;
+      /* Vertical */
+
+      background-color: #f0f0f0;
+      font-family: sans-serif;
+  }
+
+  .content {
+      padding: 20px;
+      background: white;
+      border-radius: 8px;
+      box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+  }

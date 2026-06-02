@@ -1,0 +1,22 @@
+# Go binaries
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+
+# Go test artifacts
+*.test
+*.out
+
+# Go module cache
+vendor/
+
+# Environment files — never commit these
+.env
+.env.*
+*.env
+
+# OS junk
+.DS_Store
+Thumbs.db
