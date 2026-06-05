@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"strings"
@@ -11,141 +12,171 @@ import (
 
 type RequestBody struct {
 	Choices []string `json:"choices"`
-    Policy  string   `json:"policy"`
+	Policy  string   `json:"policy"`
 }
 
-// One message inside a Gemini request
-// { "parts": [...] }
 type Content struct {
 	Parts []Part `json:"parts"`
 }
 
-// The text inside a message
-// { "text": "the user's message" }
 type Part struct {
 	Text string `json:"text"`
 }
 
-// The full thing YOUR server sends to GEMINI
-// { "contents": [...] }
-type GeminiRequest struct {
-	Contents []Content `json:"contents"`
+type SchemaProp struct {
+	Type string `json:"type"`
 }
 
-// The text inside Gemini's response
+type SchemaItem struct {
+	Type       string                `json:"type"`
+	Properties map[string]SchemaProp `json:"properties"`
+	Required   []string              `json:"required"`
+}
+
+type ResponseSchema struct {
+	Type  string     `json:"type"`
+	Items SchemaItem `json:"items"`
+}
+
+type GenerationConfig struct {
+	Temperature      float64        `json:"temperature"`
+	ResponseMimeType string         `json:"responseMimeType"`
+	ResponseSchema   ResponseSchema `json:"responseSchema"`
+}
+
+type GeminiRequest struct {
+	Contents         []Content        `json:"contents"`
+	GenerationConfig GenerationConfig `json:"generationConfig"`
+}
+
 type ResponsePart struct {
 	Text string `json:"text"`
 }
 
-// The content block inside each candidate
 type ResponseContent struct {
 	Parts []ResponsePart `json:"parts"`
 }
 
-// One candidate answer from Gemini
 type Candidate struct {
 	Content ResponseContent `json:"content"`
 }
 
-// The full response GEMINI sends back to YOUR server
-// { "candidates": [...] }
 type GeminiResponse struct {
 	Candidates []Candidate `json:"candidates"`
+}
+
+type Violation struct {
+	Quote       string `json:"quote"`
+	Label       string `json:"label"`
+	Explanation string `json:"explanation"`
 }
 
 func main() {
 	fs := http.FileServer(http.Dir("static"))
 	http.Handle("/", fs)
-
-	fmt.Println("Serving files from:", "static")
 	fmt.Println("Server at http://localhost:8080")
 	http.HandleFunc("/ask", handleRequest)
 	http.ListenAndServe(":8080", nil)
-	// http.HandleFunc("/", HelloServer)
-	// http.ListenAndServe(":8080", nil)
-}
-
-func HelloServer(w http.ResponseWriter, r *http.Request) {
-	fmt.Fprintf(w, "Hello, %s!", r.URL.Path[1:])
 }
 
 func handleRequest(w http.ResponseWriter, r *http.Request) {
 	var body RequestBody
-
-	err := json.NewDecoder(r.Body).Decode(&body)
-	if err != nil {
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		http.Error(w, "Invalid JSON", http.StatusBadRequest)
 		return
 	}
 	defer r.Body.Close()
 
-	fmt.Println("Choices received:", body.Choices)
-    fmt.Println("Policy received:", body.Policy)
+	violations, err := callGemini(body.Choices, body.Policy)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
 
-    result, err := callGemini(body.Choices, body.Policy)
-
-  if err != nil {
-    http.Error(w, "Gemini call failed", http.StatusInternalServerError)
-    return
-  } 
-  
-  w.Header().Set("Content-Type", "application/json") 
-  json.NewEncoder(w).Encode(map[string]string{"result": result})
-
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]interface{}{"violations": violations})
 }
 
-func callGemini(choices []string, policy string) (string, error) {
-	prompt := fmt.Sprintf(`
-You are a privacy policy analyst.
+func callGemini(choices []string, policy string) ([]Violation, error) {
+	prompt := fmt.Sprintf(`You are a privacy policy auditor. Your sole task is to identify clauses in the policy that directly violate the user's stated requirements.
 
-The user has these privacy requirements. These are things they REQUIRE or things they REFUSE to allow:
+User requirements:
 - %s
 
-Here is the privacy policy:
+Policy to audit:
 %s
 
-Find every part of this policy that violates the user's requirements. A violation means the policy either:
-- Allows something the user refuses to allow
-- Does NOT provide something the user requires
+Instructions:
+- Examine each clause only against the requirements listed above.
+- A violation exists when a clause explicitly permits something the person refuses, or explicitly withholds a right they require.
+- Do NOT describe, summarize, or explain the policy in general.
+- Do NOT infer violations that are not directly and explicitly stated in the policy text.
+- For the "quote" field: copy the exact clause from the policy verbatim. Do not alter, shorten, or paraphrase it.
+- For the "label" field: 2 to 4 words naming the violated right. Examples: "AI training use", "Opt-out right", "Data ownership", "Third-party sharing".
+- For the "explanation" field: one sentence, plain active voice, no jargon. Do not use the word "user". Example: "They can train their AI on your conversations without notifying you."
+- If no violations are found, return an empty array.`, strings.Join(choices, "\n- "), policy)
 
-For each violation output exactly:
-❌ "[exact quote from policy]"
-VIOLATES: [which user requirement this breaks]
-WHY: [one sentence explanation]
-
-Do not summarize. If no violations then optput the defintion of contradictions
-`, strings.Join(choices, "\n- "), policy)
 	reqBody := GeminiRequest{
 		Contents: []Content{
 			{Parts: []Part{{Text: prompt}}},
 		},
+		GenerationConfig: GenerationConfig{
+			Temperature:      0,
+			ResponseMimeType: "application/json",
+			ResponseSchema: ResponseSchema{
+				Type: "ARRAY",
+				Items: SchemaItem{
+					Type: "OBJECT",
+					Properties: map[string]SchemaProp{
+						"quote":       {Type: "STRING"},
+						"label":       {Type: "STRING"},
+						"explanation": {Type: "STRING"},
+					},
+					Required: []string{"quote", "label", "explanation"},
+				},
+			},
+		},
 	}
+
 	jsonBytes, err := json.Marshal(reqBody)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 
 	apiKey := os.Getenv("GEMINI_API_KEY")
 	url := "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" + apiKey
 	req, err := http.NewRequest("POST", url, bytes.NewBuffer(jsonBytes))
 	if err != nil {
-		return "", err
-
+		return nil, err
 	}
-
 	req.Header.Set("Content-Type", "application/json")
 
 	client := &http.Client{}
 	resp, err := client.Do(req)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	defer resp.Body.Close()
 
-    var geminiResp GeminiResponse
-    if err := json.NewDecoder(resp.Body).Decode(&geminiResp); err != nil {
-        return "", fmt.Errorf("failed to decode Gemini response: %w", err)
-    }
+	if resp.StatusCode != http.StatusOK {
+		errBody, _ := io.ReadAll(resp.Body)
+		return nil, fmt.Errorf("Gemini API returned %d: %s", resp.StatusCode, string(errBody))
+	}
 
-    return geminiResp.Candidates[0].Content.Parts[0].Text, nil
+	var geminiResp GeminiResponse
+	if err := json.NewDecoder(resp.Body).Decode(&geminiResp); err != nil {
+		return nil, fmt.Errorf("failed to decode Gemini response: %w", err)
+	}
+
+	if len(geminiResp.Candidates) == 0 || len(geminiResp.Candidates[0].Content.Parts) == 0 {
+		return nil, fmt.Errorf("Gemini returned no candidates")
+	}
+
+	rawJSON := geminiResp.Candidates[0].Content.Parts[0].Text
+	var violations []Violation
+	if err := json.Unmarshal([]byte(rawJSON), &violations); err != nil {
+		return nil, fmt.Errorf("failed to parse violation JSON: %w", err)
+	}
+
+	return violations, nil
 }
