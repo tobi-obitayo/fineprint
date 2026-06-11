@@ -47,15 +47,29 @@ function unfocusAll() {
     geminiOutput.classList.remove('has-focus');
 }
 
+function focusHighlight(idx) {
+    highlightedPolicy.querySelectorAll('mark').forEach(m => m.classList.remove('active'));
+    highlightedPolicy.querySelectorAll(`mark[data-idx="${idx}"]`).forEach(m => m.classList.add('active'));
+}
+
+function clearHighlightFocus() {
+    highlightedPolicy.querySelectorAll('mark').forEach(m => m.classList.remove('active'));
+}
+
 // ── Overlay / preferences ─────────────────────────────────────
+
+function updateContinueBtn() {
+    const anyChecked = document.querySelectorAll('input[name="todo"]:checked').length > 0;
+    continueBtn.disabled = !anyChecked;
+}
+
+document.querySelectorAll('input[name="todo"]').forEach(cb => {
+    cb.addEventListener('change', updateContinueBtn);
+});
 
 continueBtn.addEventListener('click', () => {
     const checked = [...document.querySelectorAll('input[name="todo"]:checked')];
-    if (checked.length === 0) {
-        alert('Select at least one preference before continuing.');
-        return;
-    }
-    userChoices = checked.map(cb => cb.value);
+    userChoices = checked.map(cb => ({ value: cb.value, label: cb.labels[0].textContent.trim() }));
     overlay.classList.add('hidden');
     app.classList.remove('hidden');
 });
@@ -81,7 +95,7 @@ analyzeBtn.addEventListener('click', async () => {
         const response = await fetch('/ask', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ choices: userChoices, policy })
+            body: JSON.stringify({ choices: userChoices.map(c => c.value), policy })
         });
 
         if (!response.ok) {
@@ -108,21 +122,48 @@ analyzeBtn.addEventListener('click', async () => {
 
 // ── Show results ──────────────────────────────────────────────
 
+const BADGE_PALETTE = [
+    { bg: '#EBF1FF', text: '#2255CC' },
+    { bg: '#FFF0EB', text: '#C4440A' },
+    { bg: '#EDFAF3', text: '#1A7A45' },
+    { bg: '#FDF3FF', text: '#7A22CC' },
+    { bg: '#FFF8E1', text: '#A05C00' },
+    { bg: '#E8F8FF', text: '#0A6A99' },
+    { bg: '#FFF0F6', text: '#AA1155' },
+    { bg: '#F0F0FF', text: '#3333AA' },
+];
+
+function badgeColorForPrinciple(principle) {
+    let hash = 0;
+    for (let i = 0; i < principle.length; i++) hash = (hash * 31 + principle.charCodeAt(i)) | 0;
+    return BADGE_PALETTE[Math.abs(hash) % BADGE_PALETTE.length];
+}
+
+function principleToShortLabel(principle) {
+    // Find the matching checkbox label from userChoices
+    const match = userChoices.find(c => c.value === principle);
+    if (match) return match.label;
+    // Fallback: use the principle value truncated
+    return principle.length > 40 ? principle.slice(0, 37) + '…' : principle;
+}
+
 function showResults(violations) {
     const policy = policyInput.value;
 
     // Build highlighted policy
     highlightedPolicy.innerHTML = buildHighlightedPolicy(policy, violations);
 
-    // Clicking a highlight spotlights the matching card; clicking it again unpins
+    // Clicking a highlight spotlights the matching card
     highlightedPolicy.querySelectorAll('mark[data-idx]').forEach(mark => {
         mark.addEventListener('click', () => {
             const card = document.getElementById(`vc-${mark.dataset.idx}`);
             if (!card) return;
             if (card.classList.contains('focused')) {
                 unfocusAll();
+                clearHighlightFocus();
             } else {
                 focusCard(card);
+                focusHighlight(mark.dataset.idx);
                 card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
             }
         });
@@ -134,16 +175,40 @@ function showResults(violations) {
         ? 'No violations found'
         : `${count} violation${count !== 1 ? 's' : ''} found`;
 
-    // Render cards
+    // Render 3-layer cards
     geminiOutput.innerHTML = count === 0
         ? '<p class="no-violations">No violations found matching your selected requirements.</p>'
-        : violations.map((v, i) => `
-            <div class="violation-card" id="vc-${i}">
-                <p class="violation-reason">${escapeHtml(v.explanation)}</p>
-                <span class="violation-label">${escapeHtml(v.label)}</span>
-                ${buildClause(v.quote)}
-            </div>
-        `).join('');
+        : violations.map((v, i) => {
+            const label = principleToShortLabel(v.principle);
+            const color = badgeColorForPrinciple(v.principle);
+            return `
+            <div class="violation-card" id="vc-${i}" data-idx="${i}">
+                <span class="violation-badge" style="background:${color.bg};color:${color.text}">${escapeHtml(label)}</span>
+                <p class="violation-headline">${escapeHtml(v.headline)}</p>
+                <p class="violation-explanation">${escapeHtml(v.explanation)}</p>
+                <details class="violation-quote-details">
+                    <summary>Show exact quote</summary>
+                    <blockquote class="violation-quote">${escapeHtml(v.quote)}</blockquote>
+                </details>
+            </div>`;
+        }).join('');
+
+    // Wire card clicks to spotlight highlight
+    geminiOutput.querySelectorAll('.violation-card').forEach(card => {
+        card.addEventListener('click', (e) => {
+            if (e.target.closest('details') || e.target.tagName === 'SUMMARY') return;
+            const idx = card.dataset.idx;
+            if (card.classList.contains('focused')) {
+                unfocusAll();
+                clearHighlightFocus();
+            } else {
+                focusCard(card);
+                focusHighlight(idx);
+                const mark = highlightedPolicy.querySelector(`mark[data-idx="${idx}"]`);
+                if (mark) mark.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+        });
+    });
 
     // Swap panels
     textareaView.classList.add('hidden');
@@ -179,17 +244,6 @@ function buildHighlightedPolicy(policy, violations) {
     return html;
 }
 
-// Short quotes show flat; long quotes collapse behind a 9-word preview
-function buildClause(quote) {
-    if (quote.length <= 140) {
-        return `<blockquote class="violation-quote">${escapeHtml(quote)}</blockquote>`;
-    }
-    const preview = quote.trim().split(/\s+/).slice(0, 9).join(' ') + '…';
-    return `<details class="violation-clause">
-        <summary>${escapeHtml(preview)}</summary>
-        <blockquote class="violation-quote">${escapeHtml(quote)}</blockquote>
-    </details>`;
-}
 
 function escapeHtml(str) {
     return str
@@ -209,10 +263,12 @@ resetBtn.addEventListener('click', () => {
     violationBadge.textContent = '';
     userChoices = [];
     unfocusAll();
+    clearHighlightFocus();
 
     document.querySelectorAll('input[name="todo"]').forEach(cb => {
-        cb.checked = cb.defaultChecked;
+        cb.checked = false;
     });
+    updateContinueBtn();
 
     highlightView.classList.add('hidden');
     textareaView.classList.remove('hidden');

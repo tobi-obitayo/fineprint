@@ -62,9 +62,11 @@ body {
 .overlay-card {
     background: #fff;
     border-radius: 22px;
-    padding: 56px 64px;
+    padding: 48px 64px;
     width: 680px;
     max-width: 94vw;
+    max-height: 90vh;
+    overflow-y: auto;
     box-shadow:
         0 2px 6px rgba(0, 0, 0, 0.04),
         0 8px 24px rgba(0, 0, 0, 0.08),
@@ -95,9 +97,9 @@ body {
     display: flex;
     align-items: center;
     gap: 16px;
-    padding: 18px 0;
+    padding: 13px 0;
     border-bottom: 1px solid #F2F2F7;
-    font-size: 1.02rem;
+    font-size: 0.97rem;
     line-height: 1.4;
     color: #1D1D1F;
     cursor: pointer;
@@ -315,6 +317,11 @@ body {
     background: rgba(55, 119, 255, 0.38);
 }
 
+#highlighted-policy mark.active {
+    background: rgba(245, 166, 35, 0.38);
+    outline: 1.5px solid rgba(245, 166, 35, 0.7);
+}
+
 /* ─── RIGHT PANEL: PLACEHOLDER STATE ───────────────────────── */
 
 #results-placeholder {
@@ -373,15 +380,19 @@ body {
 
 .violation-card {
     background: #fff;
-    border: 1px solid rgba(0, 0, 0, 0.09);
-    border-radius: 7px;
-    padding: 14px 16px;
-    margin-bottom: 9px;
+    border: 1px solid rgba(0, 0, 0, 0.08);
+    border-radius: 10px;
+    padding: 16px 18px;
+    margin-bottom: 10px;
+    cursor: pointer;
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04);
-    transition: opacity 0.22s, transform 0.22s, box-shadow 0.22s;
+    transition: opacity 0.22s, transform 0.22s, box-shadow 0.22s, border-color 0.22s;
 }
 
-/* Spotlight — triggered only by clicking a highlight */
+.violation-card:hover {
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.09);
+}
+
 #gemini-output.has-focus .violation-card:not(.focused) {
     opacity: 0.28;
     transform: scale(0.982);
@@ -389,36 +400,49 @@ body {
 
 #gemini-output.has-focus .violation-card.focused {
     box-shadow: 0 8px 28px rgba(0, 0, 0, 0.13), 0 2px 6px rgba(0, 0, 0, 0.06);
-    transform: translateY(-3px);
+    border-color: #F5A623;
+    transform: translateY(-2px);
 }
 
-.violation-reason {
-    font-size: 0.88rem;
-    font-weight: 500;
-    line-height: 1.5;
-    color: #1D1D1F;
-    margin: 0 0 8px 0;
-}
-
-.violation-label {
+/* Layer 1 — principle badge */
+.violation-badge {
     display: inline-block;
-    font-size: 0.72rem;
+    font-size: 0.7rem;
     font-weight: 600;
-    letter-spacing: 0.02em;
+    letter-spacing: 0.03em;
     text-transform: uppercase;
-    color: #3777FF;
+    border-radius: 5px;
+    padding: 3px 8px;
     margin-bottom: 10px;
 }
 
-/* Collapsible clause (long quotes) */
-.violation-clause {
+/* Layer 2 — plain English headline */
+.violation-headline {
+    font-size: 0.93rem;
+    font-weight: 600;
+    line-height: 1.45;
+    color: #1D1D1F;
+    margin: 0 0 6px 0;
+}
+
+/* Layer 3 — "what does this mean for me?" */
+.violation-explanation {
+    font-size: 0.84rem;
+    font-weight: 400;
+    line-height: 1.55;
+    color: #48484A;
+    margin: 0 0 10px 0;
+}
+
+/* Collapsed quote */
+.violation-quote-details {
     margin-top: 2px;
 }
 
-.violation-clause > summary {
+.violation-quote-details > summary {
     cursor: pointer;
     list-style: none;
-    font-size: 0.79rem;
+    font-size: 0.76rem;
     color: #AEAEB2;
     user-select: none;
     display: flex;
@@ -426,28 +450,27 @@ body {
     gap: 5px;
 }
 
-.violation-clause > summary::-webkit-details-marker {
+.violation-quote-details > summary::-webkit-details-marker {
     display: none;
 }
 
-.violation-clause > summary::before {
+.violation-quote-details > summary::before {
     content: '▸';
-    font-size: 0.68rem;
+    font-size: 0.65rem;
     display: inline-block;
     transition: transform 0.18s;
     flex-shrink: 0;
 }
 
-.violation-clause[open] > summary::before {
+.violation-quote-details[open] > summary::before {
     transform: rotate(90deg);
 }
 
-/* Quote — shared by flat and collapsible variants */
 .violation-quote {
-    font-size: 0.81rem;
+    font-size: 0.79rem;
     line-height: 1.55;
     color: #6E6E73;
-    border-left: 2px solid rgba(55, 119, 255, 0.35);
+    border-left: 2px solid rgba(55, 119, 255, 0.3);
     padding-left: 9px;
     margin: 8px 0 0 0;
     font-style: italic;
@@ -504,6 +527,12 @@ body {
 #continue-btn:active {
     transform: scale(0.98);
     box-shadow: none;
+}
+
+#continue-btn:disabled {
+    background: #C7C7CC;
+    box-shadow: none;
+    cursor: not-allowed;
 }
 
 .btn-icon {

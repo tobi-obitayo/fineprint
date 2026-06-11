@@ -66,9 +66,10 @@ type GeminiResponse struct {
 }
 
 type Violation struct {
-	Quote       string `json:"quote"`
-	Label       string `json:"label"`
+	Principle   string `json:"principle"`
+	Headline    string `json:"headline"`
 	Explanation string `json:"explanation"`
+	Quote       string `json:"quote"`
 }
 
 func main() {
@@ -98,7 +99,7 @@ func handleRequest(w http.ResponseWriter, r *http.Request) {
 }
 
 func callGemini(choices []string, policy string) ([]Violation, error) {
-	prompt := fmt.Sprintf(`You are a privacy policy auditor. Your sole task is to identify clauses in the policy that directly violate the user's stated requirements.
+	prompt := fmt.Sprintf(`You are a privacy policy auditor helping everyday people understand their rights. Your sole task is to identify clauses in the policy that directly violate the user's stated requirements.
 
 User requirements:
 - %s
@@ -111,9 +112,10 @@ Instructions:
 - A violation exists when a clause explicitly permits something the person refuses, or explicitly withholds a right they require.
 - Do NOT describe, summarize, or explain the policy in general.
 - Do NOT infer violations that are not directly and explicitly stated in the policy text.
+- For the "principle" field: copy the exact requirement text from the user's requirements list above that this clause violates.
+- For the "headline" field: one sentence stating the real-world consequence in plain English, from the person's perspective. Focus on what this means in practice, not the legal finding. No jargon. Example: "This company can share your listening history with advertisers without asking you first."
+- For the "explanation" field: one follow-up sentence answering "so what does that mean for me?" in plain language. Example: "That means third parties can build a profile of your habits and target you with ads, even outside this app."
 - For the "quote" field: copy the exact clause from the policy verbatim. Do not alter, shorten, or paraphrase it.
-- For the "label" field: 2 to 4 words naming the violated right. Examples: "AI training use", "Opt-out right", "Data ownership", "Third-party sharing".
-- For the "explanation" field: one sentence, plain active voice, no jargon. Do not use the word "user". Example: "They can train their AI on your conversations without notifying you."
 - If no violations are found, return an empty array.`, strings.Join(choices, "\n- "), policy)
 
 	reqBody := GeminiRequest{
@@ -128,11 +130,12 @@ Instructions:
 				Items: SchemaItem{
 					Type: "OBJECT",
 					Properties: map[string]SchemaProp{
-						"quote":       {Type: "STRING"},
-						"label":       {Type: "STRING"},
+						"principle":   {Type: "STRING"},
+						"headline":    {Type: "STRING"},
 						"explanation": {Type: "STRING"},
+						"quote":       {Type: "STRING"},
 					},
-					Required: []string{"quote", "label", "explanation"},
+					Required: []string{"principle", "headline", "explanation", "quote"},
 				},
 			},
 		},
